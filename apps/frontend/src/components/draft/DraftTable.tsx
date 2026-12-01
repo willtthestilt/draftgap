@@ -21,7 +21,7 @@ import { ratingToWinrate } from "@draftgap/core/src/rating/ratings";
 import { Table } from "../common/Table";
 import ChampionCell from "../common/ChampionCell";
 import { RoleCell } from "../common/RoleCell";
-import { batch, createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { Icon } from "solid-heroicons";
 import { star } from "solid-heroicons/solid";
 import { star as starOutline } from "solid-heroicons/outline";
@@ -38,22 +38,46 @@ import { Team } from "@draftgap/core/src/models/Team";
 import { championMatchesSearch } from "../../utils/search";
 import { focusSearch } from "./Search";
 import { createTableKeyboardNavigation } from "../../hooks/createTableKeyboardNavigation";
-import { useDraftAnalysis } from "../../contexts/DraftAnalysisContext";
+import { ChampionContextMenuContent } from "./ChampionContextMenu";
 import { championName } from "../../utils/i18n";
 import { tooltip } from "../../directives/tooltip";
 // eslint-disable-next-line
 tooltip;
+import {
+    PreviewDraftAnalysisProvider,
+    PreviewPick,
+    useDraftAnalysis,
+} from "../../contexts/DraftAnalysisContext";
+
+function PreviewDialogContent(props: { pick: PreviewPick }) {
+    // Champion shown in the dialog; starts at the previewed champion and can
+    // change when clicking matchups/duos inside the dialog.
+    const [shown, setShown] = createSignal<{
+        team: Team;
+        championKey: string;
+    }>(
+        untrack(() => ({
+            team: props.pick.team,
+            championKey: props.pick.championKey,
+        })),
+    );
+
+    return (
+        <ChampionDraftAnalysisDialog
+            team={shown().team}
+            championKey={shown().championKey}
+            openChampionDraftAnalysisModal={(team, championKey) =>
+                setShown({ team, championKey })
+            }
+        />
+    );
+}
 
 export default function DraftTable() {
     const { dataset, fullDataset } = useDataset();
     const {
-        allyTeamComp,
-        opponentTeamComp,
-        draftAnalysisConfig,
-        analyzeHovers,
-    } = useDraftAnalysis();
-    const {
         selection,
+        selectedChampionKey,
         pickChampion,
         select,
         allBans,
@@ -62,12 +86,13 @@ export default function DraftTable() {
         opponentTeam,
     } = useDraft();
     const {
-        search,
-        roleFilter,
-        setRoleFilter,
-        favouriteFilter,
-        setFavouriteFilter,
-    } = useDraftFilters();
+        allyTeamComp,
+        opponentTeamComp,
+        draftAnalysisConfig,
+        analyzeHovers,
+    } = useDraftAnalysis();
+    const { search, roleFilter, favouriteFilter, setFavouriteFilter } =
+        useDraftFilters();
     const { allySuggestions, opponentSuggestions } = useDraftSuggestions();
     const { isFavourite, setFavourite, config } = useUser();
 
@@ -106,9 +131,10 @@ export default function DraftTable() {
 
         const unavailable = new Set(allBans());
         for (const pick of [...allyTeam, ...opponentTeam]) {
-            if (pick.championKey) unavailable.add(pick.championKey);
-            if (pick.hoverKey && analyzeHovers())
-                unavailable.add(pick.hoverKey);
+            // A hover only counts when hovers are analyzed
+            if (pick.championKey && (!pick.hover || analyzeHovers())) {
+                unavailable.add(pick.championKey);
+            }
         }
 
         return createCounterPickRisk(
@@ -205,55 +231,34 @@ export default function DraftTable() {
         return filtered;
     };
 
-    const [analysisPick, _setAnalysisPick] = createSignal<{
-        team: Team;
-        championKey: string;
-    }>();
-    const [showAnalysisPick, setShowAnalysisPick] = createSignal(false);
-    const [savedRoleFilter, setSavedRoleFilter] = createSignal<Role>();
+    // Role the champion in the selected slot is currently played in, so only
+    // that row is highlighted instead of every role of the champion.
+    const selectedChampionRole = () => {
+        const key = selectedChampionKey();
+        if (!key) return undefined;
+        const comp =
+            selection.team === "opponent" ? opponentTeamComp() : allyTeamComp();
+        return [...comp.entries()].find(([, k]) => k === key)?.[0];
+    };
 
-    function setAnalysisPick(
-        pick:
-            | { team: Team; championKey: string; role: Role | undefined }
-            | undefined,
-    ) {
-        batch(() => {
-            if (!pick) {
-                pickChampion(
-                    selection.team!,
-                    selection.index,
-                    undefined,
-                    undefined,
-                    {
-                        updateSelection: false,
-                        resetFilters: false,
-                        reportEvent: false,
-                        updateView: false,
-                    },
-                );
-                setRoleFilter(savedRoleFilter());
-                setSavedRoleFilter(undefined);
-                setShowAnalysisPick(false);
-                return;
-            }
-            if (pick.role !== undefined) {
-                setSavedRoleFilter(roleFilter());
-                pickChampion(
-                    selection.team!,
-                    selection.index,
-                    pick.championKey,
-                    pick.role,
-                    {
-                        updateSelection: false,
-                        resetFilters: false,
-                        reportEvent: false,
-                        updateView: false,
-                    },
-                );
-            }
-            _setAnalysisPick(pick);
-            setShowAnalysisPick(true);
+    const isSelectedChampion = (suggestion: Suggestion) => {
+        if (suggestion.championKey !== selectedChampionKey()) return false;
+        const role = selectedChampionRole();
+        return role === undefined || suggestion.role === role;
+    };
+
+    const [previewPick, setPreviewPick] = createSignal<PreviewPick>();
+    const [showPreview, setShowPreview] = createSignal(false);
+
+    function openPreview(championKey: string, role: Role | undefined) {
+        if (!selection.team) return;
+        setPreviewPick({
+            team: selection.team,
+            index: selection.index,
+            championKey,
+            role,
         });
+        setShowPreview(true);
     }
 
     const columns: () => ColumnDef<Suggestion>[] = () => [
@@ -344,8 +349,8 @@ export default function DraftTable() {
                       header: "Champions",
                       meta: {
                           // Smaller than the Winrate column, so all columns fit next to each other
-                          headerClass: "lg:text-xl",
-                          cellClass: "lg:text-xl",
+                          headerClass: "lg:text-base px-1",
+                          cellClass: "lg:text-lg px-1",
                       },
                       accessorFn: (suggestion) =>
                           suggestion.draftResult.allyChampionRating.totalRating,
@@ -359,8 +364,8 @@ export default function DraftTable() {
                       header: "Matchups",
                       meta: {
                           // Smaller than the Winrate column, so all columns fit next to each other
-                          headerClass: "lg:text-xl",
-                          cellClass: "lg:text-xl",
+                          headerClass: "lg:text-base px-1",
+                          cellClass: "lg:text-lg px-1",
                       },
                       accessorFn: (suggestion) =>
                           suggestion.draftResult.matchupRating.totalRating,
@@ -374,8 +379,8 @@ export default function DraftTable() {
                       header: "Lane",
                       meta: {
                           // Smaller than the Winrate column, so all columns fit next to each other
-                          headerClass: "lg:text-xl",
-                          cellClass: "lg:text-xl",
+                          headerClass: "lg:text-base px-1",
+                          cellClass: "lg:text-lg px-1",
                       },
                       accessorFn: (suggestion) =>
                           getLaneMatchupRating(
@@ -403,8 +408,8 @@ export default function DraftTable() {
                       id: "counter",
                       meta: {
                           // Smaller than the Winrate column, so all columns fit next to each other
-                          headerClass: "lg:text-xl",
-                          cellClass: "lg:text-xl",
+                          headerClass: "lg:text-base px-1",
+                          cellClass: "lg:text-lg px-1",
                       },
                       header: () => (
                           <span
@@ -503,8 +508,8 @@ export default function DraftTable() {
                       header: "Duos",
                       meta: {
                           // Smaller than the Winrate column, so all columns fit next to each other
-                          headerClass: "lg:text-xl",
-                          cellClass: "lg:text-xl",
+                          headerClass: "lg:text-base px-1",
+                          cellClass: "lg:text-lg px-1",
                       },
                       accessorFn: (suggestion) =>
                           suggestion.draftResult.allyDuoRating.totalRating,
@@ -541,11 +546,10 @@ export default function DraftTable() {
                     tabIndex={-1}
                     onClick={(e) => {
                         e.stopPropagation();
-                        setAnalysisPick({
-                            team: selection.team!,
-                            championKey: info.row.original.championKey,
-                            role: info.row.original.role,
-                        });
+                        openPreview(
+                            info.row.original.championKey,
+                            info.row.original.role,
+                        );
                     }}
                     class="py-2"
                 >
@@ -602,26 +606,38 @@ export default function DraftTable() {
                 table={table}
                 onClickRow={pick}
                 rowClassName={(r) =>
-                    allBans().has(r.original.championKey) ||
-                    !ownsChampion(r.original.championKey)
-                        ? "opacity-30"
-                        : ""
+                    isSelectedChampion(r.original)
+                        ? "bg-neutral-800! shadow-[inset_3px_0_0_var(--color-neutral-300)]"
+                        : allBans().has(r.original.championKey) ||
+                            !ownsChampion(r.original.championKey)
+                          ? "opacity-30"
+                          : ""
                 }
+                rowContextMenu={(row) => (
+                    <ChampionContextMenuContent
+                        championKey={row.original.championKey}
+                        role={row.original.role}
+                        onAnalysis={
+                            selection.team
+                                ? () =>
+                                      openPreview(
+                                          row.original.championKey,
+                                          row.original.role,
+                                      )
+                                : undefined
+                        }
+                    />
+                )}
                 id="draft-table"
             />
-            <Dialog
-                open={showAnalysisPick()}
-                onOpenChange={(open) => {
-                    if (!open) setAnalysisPick(undefined);
-                }}
-            >
-                <ChampionDraftAnalysisDialog
-                    championKey={analysisPick()!.championKey}
-                    team={analysisPick()!.team}
-                    openChampionDraftAnalysisModal={(team, championKey) =>
-                        setAnalysisPick({ team, championKey, role: undefined })
-                    }
-                />
+            <Dialog open={showPreview()} onOpenChange={setShowPreview}>
+                <Show when={previewPick()} keyed>
+                    {(pick) => (
+                        <PreviewDraftAnalysisProvider pick={pick}>
+                            <PreviewDialogContent pick={pick} />
+                        </PreviewDraftAnalysisProvider>
+                    )}
+                </Show>
             </Dialog>
         </>
     );

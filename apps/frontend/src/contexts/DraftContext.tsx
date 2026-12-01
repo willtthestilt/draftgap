@@ -13,11 +13,25 @@ import { useDraftView } from "./DraftViewContext";
 import { useDataset } from "./DatasetContext";
 import { useDraftFilters } from "./DraftFiltersContext";
 
-type TeamPick = {
+export type TeamPick = {
     championKey: string | undefined;
     role: Role | undefined;
-    hoverKey: string | undefined;
+    hover: boolean;
 };
+
+export const getPickedChampionKey = (pick: TeamPick) =>
+    pick.hover ? undefined : pick.championKey;
+
+export const getVisibleChampionKey = (
+    pick: TeamPick,
+    analyzeHovers: boolean,
+) => (pick.hover && !analyzeHovers ? undefined : pick.championKey);
+
+const emptyPick = (): TeamPick => ({
+    championKey: undefined,
+    role: undefined,
+    hover: false,
+});
 
 type TeamPicks = [TeamPick, TeamPick, TeamPick, TeamPick, TeamPick];
 
@@ -38,18 +52,18 @@ export function createDraftContext() {
     const { resetDraftFilters } = useDraftFilters();
 
     const [allyTeam, setAllyTeam] = createStore<TeamPicks>([
-        { championKey: undefined, role: undefined, hoverKey: undefined },
-        { championKey: undefined, role: undefined, hoverKey: undefined },
-        { championKey: undefined, role: undefined, hoverKey: undefined },
-        { championKey: undefined, role: undefined, hoverKey: undefined },
-        { championKey: undefined, role: undefined, hoverKey: undefined },
+        emptyPick(),
+        emptyPick(),
+        emptyPick(),
+        emptyPick(),
+        emptyPick(),
     ]);
     const [opponentTeam, setOpponentTeam] = createStore<TeamPicks>([
-        { championKey: undefined, role: undefined, hoverKey: undefined },
-        { championKey: undefined, role: undefined, hoverKey: undefined },
-        { championKey: undefined, role: undefined, hoverKey: undefined },
-        { championKey: undefined, role: undefined, hoverKey: undefined },
-        { championKey: undefined, role: undefined, hoverKey: undefined },
+        emptyPick(),
+        emptyPick(),
+        emptyPick(),
+        emptyPick(),
+        emptyPick(),
     ]);
 
     const [bans, setBans] = createStore<Record<Team, (string | undefined)[]>>({
@@ -72,7 +86,9 @@ export function createDraftContext() {
     function getNextPick(team: Team) {
         const picks = team === "ally" ? allyTeam : opponentTeam;
 
-        return picks.findIndex((pick) => pick.championKey === undefined);
+        return picks.findIndex(
+            (pick) => getPickedChampionKey(pick) === undefined,
+        );
     }
 
     function getNextBan(team: Team) {
@@ -146,7 +162,7 @@ export function createDraftContext() {
             setTeam(index, {
                 championKey,
                 role,
-                hoverKey: undefined,
+                hover: false,
             });
 
             if (updateSelection) {
@@ -215,9 +231,9 @@ export function createDraftContext() {
             }
 
             setTeam(index, {
-                championKey: undefined,
+                championKey,
                 role,
-                hoverKey: championKey,
+                hover: championKey !== undefined,
             });
         });
     }
@@ -229,16 +245,25 @@ export function createDraftContext() {
         });
     };
 
+    function selectNextPick(
+        team: Team = "ally",
+        { resetFilters = true }: { resetFilters?: boolean } = {},
+    ) {
+        const otherTeam: Team = team === "ally" ? "opponent" : "ally";
+        for (const t of [team, otherTeam]) {
+            if (getNextPick(t) !== -1)
+                return select(t, undefined, { resetFilters });
+        }
+        select(undefined, 0, { resetFilters });
+    }
+
     function selectNextEmptySlot(team: Team) {
         const otherTeam: Team = team === "ally" ? "opponent" : "ally";
         for (const t of [team, otherTeam]) {
             if (getNextBan(t) !== -1)
                 return select(t, undefined, { type: "ban" });
         }
-        for (const t of ["ally", "opponent"] as const) {
-            if (getNextPick(t) !== -1) return select(t);
-        }
-        select(undefined, 0);
+        selectNextPick();
     }
 
     function banChampion(team: Team, index: number, championKey: string) {
@@ -252,6 +277,16 @@ export function createDraftContext() {
                 champion_key: championKey,
                 champion_name: dataset()!.championData[championKey].name,
             });
+        });
+    }
+
+    /** Bans a champion in the team's next empty ban slot, without changing the selection. */
+    function addBan(team: Team, championKey: string) {
+        batch(() => {
+            removeBan(championKey);
+            const index = getNextBan(team);
+            if (index === -1) return;
+            setBans(team, index, championKey);
         });
     }
 
@@ -293,15 +328,14 @@ export function createDraftContext() {
             resetFilters = true,
         }: { type?: SelectionType; resetFilters?: boolean } = {},
     ) => {
-        if (team !== undefined && index !== undefined) {
-            const isFilled =
-                type === "ban"
-                    ? bans[team][index] !== undefined
-                    : (team === "ally" ? allyTeam : opponentTeam)[index]
-                          .championKey !== undefined;
-            if (isFilled) {
-                return;
-            }
+        // Filled pick slots can be selected to replace their champion.
+        if (
+            type === "ban" &&
+            team !== undefined &&
+            index !== undefined &&
+            bans[team][index] !== undefined
+        ) {
+            return;
         }
 
         if (index === undefined && team !== undefined) {
@@ -318,9 +352,16 @@ export function createDraftContext() {
         });
     };
 
+    /** Champion in the selected pick slot, which a new pick would replace. */
+    const selectedChampionKey = () => {
+        if (selection.type !== "pick" || !selection.team) return undefined;
+        const picks = selection.team === "ally" ? allyTeam : opponentTeam;
+        return picks[selection.index]?.championKey;
+    };
+
     const draftFinished = () =>
         [...allyTeam, ...opponentTeam].every(
-            (s) => s.championKey !== undefined,
+            (s) => getPickedChampionKey(s) !== undefined,
         );
 
     return {
@@ -329,6 +370,9 @@ export function createDraftContext() {
         bans,
         allBans,
         banChampion,
+        addBan,
+        getNextPick,
+        getNextBan,
         resetBan,
         setTeamBans,
         ownedChampions,
@@ -339,7 +383,9 @@ export function createDraftContext() {
         resetTeam,
         resetAll,
         selection,
+        selectedChampionKey,
         select,
+        selectNextPick,
         draftFinished,
     };
 }

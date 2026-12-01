@@ -1,16 +1,24 @@
 import { For, Show, createSignal } from "solid-js";
 import { Team } from "@draftgap/core/src/models/Team";
 import { ratingToWinrate } from "@draftgap/core/src/rating/ratings";
-import { useDraft } from "../../contexts/DraftContext";
+import {
+    getPickedChampionKey,
+    getVisibleChampionKey,
+    useDraft,
+} from "../../contexts/DraftContext";
 import { useDraftAnalysis } from "../../contexts/DraftAnalysisContext";
 import { useDataset } from "../../contexts/DatasetContext";
 import { getRatingClass } from "../../utils/rating";
 import { RoleIcon } from "../icons/roles/RoleIcon";
 import { CountUp } from "../CountUp";
 import { DropdownMenu, DropdownMenuTrigger } from "../common/DropdownMenu";
+import { ContextMenu, ContextMenuTrigger } from "../common/ContextMenu";
 import { DamageDistributionBar } from "./DamageDistributionBar";
-import { PickOptionsContent } from "./PickOptions";
-import { TeamOptions } from "./TeamOptions";
+import {
+    PickOptionsContent,
+    PickOptionsContextMenuContent,
+} from "./PickOptions";
+import { TeamOptions, TeamOptionsContextMenuContent } from "./TeamOptions";
 
 function MobilePickSlot(props: { team: Team; index: number }) {
     const { allyTeam, opponentTeam, selection, select } = useDraft();
@@ -24,8 +32,7 @@ function MobilePickSlot(props: { team: Team; index: number }) {
     const teamComp = () =>
         props.team === "ally" ? allyTeamComp() : opponentTeamComp();
 
-    const championKey = () =>
-        pick().championKey ?? (analyzeHovers() ? pick().hoverKey : undefined);
+    const championKey = () => getVisibleChampionKey(pick(), analyzeHovers());
     const champion = () =>
         championKey() ? dataset()?.championData[championKey()!] : undefined;
     const role = () =>
@@ -39,58 +46,68 @@ function MobilePickSlot(props: { team: Team; index: number }) {
         selection.index === props.index;
 
     return (
-        <DropdownMenu
-            open={menuOpen()}
-            onOpenChange={(open) =>
-                setMenuOpen(open && pick().championKey !== undefined)
-            }
-        >
-            <DropdownMenuTrigger
-                as="div"
-                role="button"
-                class="relative flex-1 aspect-square max-w-14 rounded-sm overflow-hidden border-2 border-neutral-700 bg-neutral-900 flex items-center justify-center"
-                classList={{
-                    "border-white!": isSelected(),
-                }}
-                onClick={() => {
-                    if (!pick().championKey) select(props.team, props.index);
-                }}
-            >
-                <Show
-                    when={champion()}
-                    fallback={
-                        <span class="text-neutral-600 text-lg">
-                            {props.index + 1}
-                        </span>
+        <ContextMenu>
+            <ContextMenuTrigger as="div" class="flex flex-1 max-w-14">
+                <DropdownMenu
+                    open={menuOpen()}
+                    onOpenChange={(open) =>
+                        setMenuOpen(
+                            open && getPickedChampionKey(pick()) !== undefined,
+                        )
                     }
                 >
-                    <img
-                        src={`https://ddragon.leagueoflegends.com/cdn/${
-                            dataset()!.version
-                        }/img/champion/${champion()!.id}.png`}
-                        alt={champion()!.name}
-                        class="absolute inset-0 w-full h-full object-cover scale-110"
-                        style={{
-                            filter: pick().championKey
-                                ? undefined
-                                : "grayscale(1)",
+                    <DropdownMenuTrigger
+                        as="div"
+                        role="button"
+                        class="relative w-full aspect-square rounded-sm overflow-hidden border border-neutral-700 bg-neutral-900 flex items-center justify-center"
+                        classList={{
+                            "border-white!": isSelected(),
                         }}
-                    />
-                    <Show when={role() !== undefined}>
-                        <div class="absolute bottom-0 right-0 bg-black/70 rounded-tl-sm p-px">
-                            <RoleIcon
-                                role={role()!}
-                                class="h-3.5 w-3.5"
+                        onClick={() => {
+                            if (!getPickedChampionKey(pick()))
+                                select(props.team, props.index);
+                        }}
+                    >
+                        <Show
+                            when={champion()}
+                            fallback={
+                                <span class="text-neutral-600 text-lg">
+                                    {props.index + 1}
+                                </span>
+                            }
+                        >
+                            <img
+                                src={`https://ddragon.leagueoflegends.com/cdn/${
+                                    dataset()!.version
+                                }/img/champion/${champion()!.id}.png`}
+                                alt={champion()!.name}
+                                class="absolute inset-0 w-full h-full object-cover scale-110"
                                 classList={{
-                                    "opacity-60": pick().role === undefined,
+                                    "animate-pulse": pick().hover,
                                 }}
                             />
-                        </div>
-                    </Show>
-                </Show>
-            </DropdownMenuTrigger>
-            <PickOptionsContent team={props.team} index={props.index} />
-        </DropdownMenu>
+                            <Show when={role() !== undefined}>
+                                <div class="absolute bottom-0 right-0 bg-black/70 rounded-tl-sm p-px">
+                                    <RoleIcon
+                                        role={role()!}
+                                        class="h-3.5 w-3.5"
+                                        classList={{
+                                            "opacity-60":
+                                                pick().role === undefined,
+                                        }}
+                                    />
+                                </div>
+                            </Show>
+                        </Show>
+                    </DropdownMenuTrigger>
+                    <PickOptionsContent team={props.team} index={props.index} />
+                </DropdownMenu>
+            </ContextMenuTrigger>
+            <PickOptionsContextMenuContent
+                team={props.team}
+                index={props.index}
+            />
+        </ContextMenu>
     );
 }
 
@@ -105,19 +122,25 @@ function MobileTeamRow(props: { team: Team }) {
     return (
         <div class="relative flex items-center gap-1.5 pt-1.5 pb-1">
             <DamageDistributionBar team={props.team} />
-            <div class="flex flex-col w-12 shrink-0 leading-tight uppercase">
-                <span class="text-xs text-neutral-400">{props.team}</span>
-                <CountUp
-                    value={rating() ? ratingToWinrate(rating()!) : 0.5}
-                    formatFn={(value) => (value * 100).toFixed(1)}
-                    class={`${getRatingClass(
-                        rating() ?? 0,
-                    )} text-lg transition-colors duration-500`}
-                    style={{
-                        "font-variant-numeric": "tabular-nums",
-                    }}
-                />
-            </div>
+            <ContextMenu>
+                <ContextMenuTrigger
+                    as="div"
+                    class="flex flex-col w-12 shrink-0 leading-tight uppercase"
+                >
+                    <span class="text-xs text-neutral-400">{props.team}</span>
+                    <CountUp
+                        value={rating() ? ratingToWinrate(rating()!) : 0.5}
+                        formatFn={(value) => (value * 100).toFixed(1)}
+                        class={`${getRatingClass(
+                            rating() ?? 0,
+                        )} text-lg transition-colors duration-500`}
+                        style={{
+                            "font-variant-numeric": "tabular-nums",
+                        }}
+                    />
+                </ContextMenuTrigger>
+                <TeamOptionsContextMenuContent team={props.team} />
+            </ContextMenu>
             <div class="flex flex-1 gap-1 justify-between">
                 <For each={[0, 1, 2, 3, 4]}>
                     {(index) => (

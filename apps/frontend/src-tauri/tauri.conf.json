@@ -43,7 +43,7 @@
     },
     "productName": "DraftGap Master",
     "mainBinaryName": "DraftGapMaster",
-    "version": "3.2.2",
+    "version": "3.3.1",
     "identifier": "com.draftgap.master",
     "plugins": {
         "updater": {

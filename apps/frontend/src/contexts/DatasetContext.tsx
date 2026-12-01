@@ -73,6 +73,11 @@ function createDatasetContext() {
     const isLoaded = () =>
         dataset() !== undefined && fullDataset() !== undefined;
 
+    // A dataset that finished loading without data could not be read
+    const isError = () =>
+        (dataset.state === "ready" && dataset() === undefined) ||
+        (fullDataset.state === "ready" && fullDataset() === undefined);
+
     const [isRefreshing, setIsRefreshing] = createSignal(false);
 
     // The desktop app regenerates the datasets on the first opening of the day.
@@ -119,6 +124,7 @@ function createDatasetContext() {
         dataset,
         fullDataset,
         isLoaded,
+        isError,
         isRefreshing,
         refreshDaily,
     };

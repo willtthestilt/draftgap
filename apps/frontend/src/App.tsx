@@ -52,7 +52,8 @@ import { LanguageDropdownMenu } from "./components/LanguageMenu";
 const App: Component = () => {
     const { config } = useUser();
     const { currentDraftView, setCurrentDraftView } = useDraftView();
-    const { dataset, isLoaded, isRefreshing, refreshDaily } = useDataset();
+    const { dataset, isLoaded, isError, isRefreshing, refreshDaily } =
+        useDataset();
     const { allyTeam, opponentTeam, allBans } = useDraft();
     const { analysisPick, setAnalysisPick, showAnalysisPick } =
         useDraftAnalysis();
@@ -77,10 +78,8 @@ const App: Component = () => {
     // Refreshed data can only replace the current data when it has every champion of the draft
     const isDraftInDataset = (dataset: Dataset) =>
         [
-            ...[...allyTeam, ...opponentTeam].flatMap((pick) => [
-                pick.championKey,
-                pick.hoverKey,
-            ]),
+            // Hovered champions are in championKey too
+            ...[...allyTeam, ...opponentTeam].map((pick) => pick.championKey),
             ...allBans(),
         ].every(
             (key) =>
@@ -117,11 +116,7 @@ const App: Component = () => {
                 }}
             >
                 <Switch>
-                    <Match
-                        when={
-                            dataset.state === "ready" && dataset() === undefined
-                        }
-                    >
+                    <Match when={isError()}>
                         <div class="flex justify-center items-center h-full text-2xl text-red-500">
                             An unexpected error occurred. Please try again
                             later.
@@ -237,7 +232,7 @@ const App: Component = () => {
             <Dialog open={showFAQ()} onOpenChange={setShowFAQ}>
                 <FAQDialog />
             </Dialog>
-            <header class="bg-primary px-1 py-0 border-b-2 border-neutral-700 flex justify-between">
+            <header class="bg-primary px-1 py-0 border-b border-neutral-700 flex justify-between">
                 <h1 class="text-4xl sm:text-5xl mr-2 ml-1 mt-1 mb-[0.4rem] font-semibold tracking-wide">
                     DRAFTGAP
                 </h1>
@@ -306,7 +301,7 @@ const App: Component = () => {
                 <main class="h-full overflow-hidden">
                     <MainView />
                 </main>
-                <nav class="bg-primary border-t-2 border-neutral-700 flex">
+                <nav class="bg-primary border-t border-neutral-700 flex">
                     <For each={viewTabs()}>
                         {(tab) => (
                             <button

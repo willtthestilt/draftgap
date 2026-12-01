@@ -1,7 +1,11 @@
 import { Icon } from "solid-heroicons";
 import { ellipsisVertical } from "solid-heroicons/outline";
 import { presentationChartLine, trash, user } from "solid-heroicons/solid-mini";
-import { useDraft } from "../../contexts/DraftContext";
+import {
+    getPickedChampionKey,
+    getVisibleChampionKey,
+    useDraft,
+} from "../../contexts/DraftContext";
 import { Team } from "@draftgap/core/src/models/Team";
 import { ROLES, Role } from "@draftgap/core/src/models/Role";
 import { linkByStatsSite } from "../../utils/sites";
@@ -19,6 +23,7 @@ import {
     DropdownMenuShortcut,
     DropdownMenuTrigger,
 } from "../common/DropdownMenu";
+import { ContextMenuContent } from "../common/ContextMenu";
 import { cn } from "../../utils/style";
 import { buttonVariants } from "../common/Button";
 import { For, Show } from "solid-js";
@@ -27,7 +32,7 @@ import { championName } from "../../utils/i18n";
 
 export function PickOptions(props: { team: Team; index: number }) {
     return (
-        <div class="absolute right-0 top-0">
+        <div class="absolute right-0 top-0 transition-opacity [@media(hover:hover)]:opacity-40 group-hover/pick:opacity-100 has-focus-visible:opacity-100 has-data-expanded:opacity-100">
             <DropdownMenu>
                 <DropdownMenuTrigger>
                     <button
@@ -46,6 +51,25 @@ export function PickOptions(props: { team: Team; index: number }) {
 }
 
 export function PickOptionsContent(props: { team: Team; index: number }) {
+    return (
+        <DropdownMenuContent>
+            <PickOptionsItems team={props.team} index={props.index} />
+        </DropdownMenuContent>
+    );
+}
+
+export function PickOptionsContextMenuContent(props: {
+    team: Team;
+    index: number;
+}) {
+    return (
+        <ContextMenuContent>
+            <PickOptionsItems team={props.team} index={props.index} />
+        </ContextMenuContent>
+    );
+}
+
+function PickOptionsItems(props: { team: Team; index: number }) {
     const { config } = useUser();
     const { dataset } = useDataset();
     const { pickChampion, allyTeam, opponentTeam } = useDraft();
@@ -58,20 +82,15 @@ export function PickOptionsContent(props: { team: Team; index: number }) {
         props.team === "ally" ? allyTeamComp() : opponentTeamComp();
 
     const champion = () => {
-        const pick = teamPicks()[props.index];
-
-        if (pick.championKey) {
-            return dataset()?.championData[pick.championKey!];
-        }
-        if (pick.hoverKey && analyzeHovers()) {
-            return dataset()?.championData[pick.hoverKey!];
-        }
-
-        return undefined;
+        const key = getVisibleChampionKey(
+            teamPicks()[props.index],
+            analyzeHovers(),
+        );
+        return key ? dataset()?.championData[key] : undefined;
     };
 
     return (
-        <DropdownMenuContent>
+        <>
             <DropdownMenuLabel>
                 {champion()
                     ? championName(champion()!, config)
@@ -146,7 +165,9 @@ export function PickOptionsContent(props: { team: Team; index: number }) {
                                     pickChampion(
                                         props.team,
                                         props.index,
-                                        teamPicks()[props.index].championKey,
+                                        getPickedChampionKey(
+                                            teamPicks()[props.index],
+                                        ),
                                         role,
                                     )
                                 }
@@ -171,6 +192,6 @@ export function PickOptionsContent(props: { team: Team; index: number }) {
                     </For>
                 </div>
             </DropdownMenuGroup>
-        </DropdownMenuContent>
+        </>
     );
 }
