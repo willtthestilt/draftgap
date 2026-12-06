@@ -286,7 +286,9 @@ const App: Component = () => {
                     <main
                         class="h-full grid overflow-hidden"
                         style={{
-                            "grid-template-columns": "1fr 4fr 1fr",
+                            // Side panels at 15% of the window, between 13rem and 20rem, so the tables in the middle fit
+                            "grid-template-columns":
+                                "clamp(13rem, 15vw, 20rem) minmax(0, 1fr) clamp(13rem, 15vw, 20rem)",
                             "grid-template-rows": "100%",
                         }}
                     >

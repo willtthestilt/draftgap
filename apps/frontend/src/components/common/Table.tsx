@@ -10,6 +10,8 @@ interface Props<T> {
     rowClassName?: (row: Row<T>) => string;
     /** Context menu content (e.g. a `ContextMenuContent`) shown on right click of a row. */
     rowContextMenu?: (row: Row<T>) => JSX.Element;
+    // One text size smaller, for tables that share the width with another table
+    compact?: boolean;
 }
 
 export function Table<T>(props: Props<T> & JSX.HTMLAttributes<HTMLDivElement>) {
@@ -46,7 +48,12 @@ export function Table<T>(props: Props<T> & JSX.HTMLAttributes<HTMLDivElement>) {
             )}
         >
             <table
-                class="min-w-full text-lg md:text-xl lg:text-2xl"
+                class={cn(
+                    "min-w-full",
+                    props.compact
+                        ? "text-base md:text-lg lg:text-xl"
+                        : "text-lg md:text-xl lg:text-2xl",
+                )}
                 classList={{
                     "divide-y divide-neutral-700": rows.length > 0,
                 }}

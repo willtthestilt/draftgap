@@ -220,7 +220,7 @@ export function MatchupResultTable(
 
     return (
         <>
-            <Table table={table} {...props} />
+            <Table table={table} compact {...props} />
             <Show when={chosenResult() !== undefined}>
                 <Dialog
                     open={confidenceAnalysisModalIsOpen()}

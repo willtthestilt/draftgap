@@ -129,7 +129,7 @@ export function IndividualChampionsResultTable(
 
     return (
         <>
-            <Table table={table} {...externalProps} />
+            <Table table={table} compact {...externalProps} />
             <Show when={chosenResult() !== undefined}>
                 <Dialog
                     open={confidenceAnalysisModalIsOpen()}

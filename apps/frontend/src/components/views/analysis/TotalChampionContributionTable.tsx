@@ -249,5 +249,5 @@ export const TotalChampionContributionTable: Component<Props> = (_props) => {
         getSortedRowModel: getSortedRowModel(),
     });
 
-    return <Table table={table} {...other} />;
+    return <Table table={table} compact {...other} />;
 };
