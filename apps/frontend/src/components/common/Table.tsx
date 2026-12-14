@@ -10,7 +10,7 @@ interface Props<T> {
     rowClassName?: (row: Row<T>) => string;
     /** Context menu content (e.g. a `ContextMenuContent`) shown on right click of a row. */
     rowContextMenu?: (row: Row<T>) => JSX.Element;
-    // One text size smaller, for tables that share the width with another table
+    // Smaller text and tighter columns, for tables that share the width with another table
     compact?: boolean;
 }
 
@@ -68,6 +68,7 @@ export function Table<T>(props: Props<T> & JSX.HTMLAttributes<HTMLDivElement>) {
                                             scope="col"
                                             class={cn(
                                                 "py-3 px-2 text-left font-normal uppercase w-full whitespace-nowrap transition-colors",
+                                                props.compact && "px-1 lg:text-base",
                                                 {
                                                     "pl-4": i() === 0,
                                                     "pr-4":
@@ -155,6 +156,7 @@ export function Table<T>(props: Props<T> & JSX.HTMLAttributes<HTMLDivElement>) {
                                             <td
                                                 class={cn(
                                                     "whitespace-nowrap py-3 px-2 group/cell transition-colors",
+                                                    props.compact && "px-1",
                                                     {
                                                         "pl-4": i() === 0,
                                                         "pr-4":
@@ -232,6 +234,7 @@ export function Table<T>(props: Props<T> & JSX.HTMLAttributes<HTMLDivElement>) {
                                                 scope="col"
                                                 class={cn(
                                                     "py-3 px-2 text-left font-normal uppercase w-full",
+                                                    props.compact && "px-1",
                                                     {
                                                         "pl-4": i() === 0,
                                                         "pr-4":
